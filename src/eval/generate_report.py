@@ -7,10 +7,27 @@ import argparse
 from datetime import datetime
 
 
+def _int_keys(obj):
+    """Recursively convert digit-only dict keys (e.g. "3") back to ints.
+
+    JSON object keys are always strings, so the per-k metric dicts written by
+    run_evaluation.py / run_ablations.py (keyed by int k) come back keyed by
+    "1", "3", ... after a round trip. This restores the int keys.
+    """
+    if isinstance(obj, dict):
+        return {
+            (int(k) if isinstance(k, str) and k.isdigit() else k): _int_keys(v)
+            for k, v in obj.items()
+        }
+    if isinstance(obj, list):
+        return [_int_keys(v) for v in obj]
+    return obj
+
+
 def load_evaluation_results(results_path: Path) -> dict:
-    """Load evaluation results from JSON file."""
+    """Load evaluation results from JSON file (per-k metric keys become ints)."""
     with open(results_path, 'r') as f:
-        return json.load(f)
+        return _int_keys(json.load(f))
 
 
 def generate_markdown_report(
@@ -29,6 +46,10 @@ def generate_markdown_report(
     Returns:
         Markdown-formatted report
     """
+    # Accept either in-memory dicts or JSON-loaded ones (string "3" keys).
+    results = _int_keys(results)
+    ablations = _int_keys(ablations) if ablations else ablations
+
     lines = [f"# {title}\n"]
     lines.append(f"*Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}*\n")
 
@@ -128,18 +149,18 @@ def generate_markdown_report(
                 lines.append(
                     f"| {config_name:15} | "
                     f"{t:.2f} | {m:.2f} | {r:.2f} | "
-                    f"{abl['avg_recall']['3']:.3f} | "
+                    f"{abl['avg_recall'][3]:.3f} | "
                     f"{abl['avg_mrr']:.3f} | "
-                    f"{abl['avg_ndcg']['3']:.3f} |"
+                    f"{abl['avg_ndcg'][3]:.3f} |"
                 )
         lines.append("")
 
         # Best configurations
         lines.append("### Key Findings\n")
-        best_recall = max(ablations.items(), key=lambda x: x[1]['avg_recall']['3'])
+        best_recall = max(ablations.items(), key=lambda x: x[1]['avg_recall'][3])
         best_mrr = max(ablations.items(), key=lambda x: x[1]['avg_mrr'])
 
-        lines.append(f"- **Best Recall@3**: {best_recall[0]} ({best_recall[1]['avg_recall']['3']:.3f})")
+        lines.append(f"- **Best Recall@3**: {best_recall[0]} ({best_recall[1]['avg_recall'][3]:.3f})")
         lines.append(f"- **Best MRR**: {best_mrr[0]} ({best_mrr[1]['avg_mrr']:.3f})")
         lines.append("")
 
@@ -171,8 +192,8 @@ def generate_markdown_report(
         lines.append("- Consider: Improving ranking quality through better feature weights")
 
     if ablations:
-        baseline_recall = ablations.get('baseline', {}).get('avg_recall', {}).get('3', 0)
-        type_only_recall = ablations.get('type_only', {}).get('avg_recall', {}).get('3', 0)
+        baseline_recall = ablations.get('baseline', {}).get('avg_recall', {}).get(3, 0)
+        type_only_recall = ablations.get('type_only', {}).get('avg_recall', {}).get(3, 0)
 
         if type_only_recall > baseline_recall * 1.1:
             lines.append("- 💡 Type coverage appears more important than baseline weights suggest")
