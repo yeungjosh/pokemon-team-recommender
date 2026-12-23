@@ -149,7 +149,11 @@ def run_evaluation(
         print("EVALUATION COMPLETE")
         print(f"{'='*60}")
         print(aggregated)
-        print(f"\nAvg prediction time: {sum(r.prediction_time_ms for r in results) / len(results):.2f}ms")
+        if results:
+            avg_ms = sum(r.prediction_time_ms for r in results) / len(results)
+            print(f"\nAvg prediction time: {avg_ms:.2f}ms")
+        else:
+            print("\nAvg prediction time: n/a (no successful test cases)")
 
     return results, aggregated
 
